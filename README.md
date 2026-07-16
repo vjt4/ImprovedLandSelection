@@ -25,3 +25,7 @@ You can add any selected units to the these categories dynamically through addit
 - **Add selected units to Shields/Deceivers selection**
 
 Requires: ReUI
+
+
+https://github.com/user-attachments/assets/fb19a9c8-9afe-42d9-ab19-a59189f0b832
+
