@@ -4,7 +4,7 @@ Improved Selection mod for land combat units, integrated with the ReUI framework
 
 ## Selection Categories (Onscreen Only)
 
-When triggering the selection hotkeys, onscreen units that you have added to that group are selected.
+When triggering the selection hotkeys, onscreen units that belong to that group and any you've added to that group are selected.
 
 1. **Select all onscreen mml/sniper**
    - Matches: `(MOBILE * SILO * BUILTBYTIER3FACTORY * LAND) + SNIPER`
