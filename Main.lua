@@ -13,6 +13,14 @@ function Main(isReplay)
     local customMmlSniper = {}
     local customDirectFire = {}
     local customLandAA = {}
+    local customShieldsDeceivers = {}
+
+    local customGroups = {
+        mmlSniper = customMmlSniper,
+        directFire = customDirectFire,
+        landAA = customLandAA,
+        shieldsDeceivers = customShieldsDeceivers,
+    }
 
     -- ================================================================
     -- HELPERS
@@ -22,6 +30,35 @@ function Main(isReplay)
         local ok, eid = pcall(function() return unit:GetEntityId() end)
         if ok then return eid end
         return nil
+    end
+
+    -- A custom assignment takes priority over category matching. This lets a
+    -- unit be moved into one selection group without appearing in the others.
+    local function IsAssignedToAnotherGroup(eid, groupName)
+        for name, group in customGroups do
+            if name ~= groupName and group[eid] then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function AddSelectedToGroup(groupName)
+        local sel = GetSelectedUnits()
+        if not sel then return end
+
+        local targetGroup = customGroups[groupName]
+        for _, unit in sel do
+            local eid = GetEntityId(unit)
+            if eid then
+                -- Remove this unit from every group first, so custom groups
+                -- remain mutually exclusive.
+                for _, group in customGroups do
+                    group[eid] = nil
+                end
+                targetGroup[eid] = unit
+            end
+        end
     end
 
     local function IsUnitOnScreen(unit)
@@ -102,41 +139,46 @@ function Main(isReplay)
             and cats['ENGINEER'] == nil
     end
 
+    -- Shields / Deceivers: (BUILTBYTIER3FACTORY * STEALTHFIELD * MOBILE - EXPERIMENTAL) + (MOBILE * SHIELD * BUILTBYTIER3FACTORY * LAND - DIRECTFIRE)
+    local function IsShieldsDeceivers(unit)
+        if unit == nil or IsDestroyed(unit) then return false end
+        local ok, bp = pcall(function() return unit:GetBlueprint() end)
+        if not ok or not bp then return false end
+        local cats = bp.CategoriesHash
+        if not cats then return false end
+
+        local isStealth = cats['BUILTBYTIER3FACTORY'] ~= nil
+            and cats['STEALTHFIELD'] ~= nil
+            and cats['MOBILE'] ~= nil
+            and cats['EXPERIMENTAL'] == nil
+
+        local isShield = cats['MOBILE'] ~= nil
+            and cats['SHIELD'] ~= nil
+            and cats['BUILTBYTIER3FACTORY'] ~= nil
+            and cats['LAND'] ~= nil
+            and cats['DIRECTFIRE'] == nil
+
+        return isStealth or isShield
+    end
+
     -- ================================================================
     -- ADD TO CUSTOM BINDINGS FUNCTIONS
     -- ================================================================
 
     local function AddToMmlSniper(_sel)
-        local sel = GetSelectedUnits()
-        if not sel then return end
-        for _, unit in sel do
-            local eid = GetEntityId(unit)
-            if eid then
-                customMmlSniper[eid] = unit
-            end
-        end
+        AddSelectedToGroup('mmlSniper')
     end
 
     local function AddToDirectFire(_sel)
-        local sel = GetSelectedUnits()
-        if not sel then return end
-        for _, unit in sel do
-            local eid = GetEntityId(unit)
-            if eid then
-                customDirectFire[eid] = unit
-            end
-        end
+        AddSelectedToGroup('directFire')
     end
 
     local function AddToLandAA(_sel)
-        local sel = GetSelectedUnits()
-        if not sel then return end
-        for _, unit in sel do
-            local eid = GetEntityId(unit)
-            if eid then
-                customLandAA[eid] = unit
-            end
-        end
+        AddSelectedToGroup('landAA')
+    end
+
+    local function AddToShieldsDeceivers(_sel)
+        AddSelectedToGroup('shieldsDeceivers')
     end
 
     -- ================================================================
@@ -162,7 +204,8 @@ function Main(isReplay)
 
         -- 1. Default matching units that are onscreen
         for _, unit in allUnits do
-            if IsMmlSniper(unit) and IsUnitOnScreen(unit) then
+            local eid = GetEntityId(unit)
+            if IsMmlSniper(unit) and eid and not IsAssignedToAnotherGroup(eid, 'mmlSniper') and IsUnitOnScreen(unit) then
                 AddToSelect(unit)
             end
         end
@@ -178,6 +221,8 @@ function Main(isReplay)
 
         if table.getn(toSelect) > 0 then
             SelectUnits(toSelect)
+        else
+            SelectUnits({})
         end
     end
 
@@ -200,7 +245,8 @@ function Main(isReplay)
 
         -- 1. Default matching units that are onscreen
         for _, unit in allUnits do
-            if IsDirectFire(unit) and IsUnitOnScreen(unit) then
+            local eid = GetEntityId(unit)
+            if IsDirectFire(unit) and eid and not IsAssignedToAnotherGroup(eid, 'directFire') and IsUnitOnScreen(unit) then
                 AddToSelect(unit)
             end
         end
@@ -216,6 +262,8 @@ function Main(isReplay)
 
         if table.getn(toSelect) > 0 then
             SelectUnits(toSelect)
+        else
+            SelectUnits({})
         end
     end
 
@@ -238,7 +286,8 @@ function Main(isReplay)
 
         -- 1. Default matching units that are onscreen
         for _, unit in allUnits do
-            if IsLandAA(unit) and IsUnitOnScreen(unit) then
+            local eid = GetEntityId(unit)
+            if IsLandAA(unit) and eid and not IsAssignedToAnotherGroup(eid, 'landAA') and IsUnitOnScreen(unit) then
                 AddToSelect(unit)
             end
         end
@@ -254,6 +303,50 @@ function Main(isReplay)
 
         if table.getn(toSelect) > 0 then
             SelectUnits(toSelect)
+        else
+            SelectUnits({})
+        end
+    end
+
+    local function SelectShieldsDeceivers(_sel)
+        local ok, allUnits = pcall(function()
+            return ReUI.Units.Get(categories.ALLUNITS)
+        end)
+        if not ok or not allUnits then return end
+
+        local toSelect = {}
+        local selectedIds = {}
+
+        local function AddToSelect(unit)
+            local eid = GetEntityId(unit)
+            if eid and not selectedIds[eid] then
+                selectedIds[eid] = true
+                table.insert(toSelect, unit)
+            end
+        end
+
+        -- 1. Default matching units that are onscreen
+        for _, unit in allUnits do
+            local eid = GetEntityId(unit)
+            if IsShieldsDeceivers(unit) and eid and not IsAssignedToAnotherGroup(eid, 'shieldsDeceivers') and
+                IsUnitOnScreen(unit) then
+                AddToSelect(unit)
+            end
+        end
+
+        -- 2. Custom bound units that are onscreen and alive
+        for eid, unit in customShieldsDeceivers do
+            if IsDestroyed(unit) then
+                customShieldsDeceivers[eid] = nil
+            elseif IsUnitOnScreen(unit) then
+                AddToSelect(unit)
+            end
+        end
+
+        if table.getn(toSelect) > 0 then
+            SelectUnits(toSelect)
+        else
+            SelectUnits({})
         end
     end
 
@@ -263,10 +356,14 @@ function Main(isReplay)
     ReUI.Actions.SelectionAction("Select all onscreen mml/sniper", SelectMmlSniper, "Improved Land Selection")
     ReUI.Actions.SelectionAction("Select all onscreen directfire", SelectDirectFire, "Improved Land Selection")
     ReUI.Actions.SelectionAction("Select all onscreen land AA", SelectLandAA, "Improved Land Selection")
+    ReUI.Actions.SelectionAction("Select all onscreen shields/deceivers", SelectShieldsDeceivers,
+        "Improved Land Selection")
 
     ReUI.Actions.SelectionAction("Add selected units to MML/Sniper selection", AddToMmlSniper, "Improved Land Selection")
     ReUI.Actions.SelectionAction("Add selected units to Direct Fire selection", AddToDirectFire,
         "Improved Land Selection")
     ReUI.Actions.SelectionAction("Add selected units to Land AA selection", AddToLandAA, "Improved Land Selection")
+    ReUI.Actions.SelectionAction("Add selected units to Shields/Deceivers selection", AddToShieldsDeceivers,
+        "Improved Land Selection")
 
 end
